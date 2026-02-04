@@ -1,0 +1,30 @@
+node_modules/
+build/
+.idea
+*.log
+
+**/.DS_Store
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+
+# IDEs
+.vscode/
+*.swp
+*.swo
+
+# Sistema
+Thumbs.db
+
+# Temporários
+*.tmp
+*.temp
+
+# PyQt específico
+*.ui~
+*.qrc~

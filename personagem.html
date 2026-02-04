@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLibras - Personagem</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #wrapper {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #gameContainer {
+            width: 90vw;
+            height: 85vh;
+            max-width: 400px;
+            max-height: 600px;
+            border-radius: 15px;
+            overflow: hidden;
+            background: white;
+        }
+        
+        .status-led {
+            position: fixed;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: #ffc107;
+            box-shadow: 0 0 10px rgba(255, 193, 7, 0.5);
+            transition: all 0.3s ease;
+        }
+        
+        .status-led.loading {
+            background-color: #ffc107;
+            box-shadow: 0 0 10px rgba(255, 193, 7, 0.5);
+            animation: pulse 1.5s infinite;
+        }
+        
+        .status-led.ready {
+            background-color: #28a745;
+            box-shadow: 0 0 10px rgba(40, 167, 69, 0.5);
+        }
+        
+        .status-led.playing {
+            background-color: #007bff;
+            box-shadow: 0 0 10px rgba(0, 123, 255, 0.5);
+            animation: pulse 1s infinite;
+        }
+        
+        .status-led.error {
+            background-color: #dc3545;
+            box-shadow: 0 0 10px rgba(220, 53, 69, 0.5);
+            animation: blink 0.8s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { 
+                transform: translateX(-50%) scale(1); 
+                opacity: 1;
+            }
+            50% { 
+                transform: translateX(-50%) scale(1.2); 
+                opacity: 0.8;
+            }
+        }
+        
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.3; }
+        }
+        
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+            font-size: 16px;
+            z-index: 2000;
+        }
+        
+        .loading-overlay.hidden {
+            display: none;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 3px solid #007bff;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Canvas Unity centralizado */
+        canvas {
+            border-radius: 10px;
+            display: block;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div>Carregando VLibras...</div>
+    </div>
+    
+    <div class="status-led loading" id="statusLed"></div>
+    
+    <div id="wrapper"></div>
+
+    <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
+    <script src="build/vlibras.js"></script>
+    <script>
+        let player;
+        let isLoaded = false;
+        let socket;
+        
+        // Elementos da UI
+        const statusLed = document.getElementById('statusLed');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        
+        function updateStatus(status) {
+            statusLed.className = `status-led ${status}`;
+        }
+        
+        function hideLoadingOverlay() {
+            loadingOverlay.classList.add('hidden');
+        }
+        
+        // Conectar ao WebSocket para receber comandos em tempo real
+        function connectWebSocket() {
+            try {
+                socket = io('http://localhost:5000');
+                
+                socket.on('connect', function() {
+                    console.log('Socket.IO conectado');
+                });
+                
+                socket.on('comando_falar', function(data) {
+                    console.log('Comando recebido via Socket.IO:', data);
+                    if (data.action === 'falar' && data.texto) {
+                        console.log('Fazendo personagem falar:', data.texto);
+                        falarTexto(data.texto);
+                    }
+                });
+                
+                socket.on('disconnect', function() {
+                    console.log('Socket.IO desconectado');
+                });
+                
+                socket.on('connect_error', function(error) {
+                    console.error('Erro na conexão Socket.IO:', error);
+                });
+                
+            } catch (error) {
+                console.error('Erro ao conectar Socket.IO:', error);
+            }
+        }
+        
+        // Função para fazer o personagem falar
+        function falarTexto(texto) {
+            if (!isLoaded) {
+                console.warn('Player ainda não carregado');
+                return;
+            }
+            
+            console.log('Fazendo personagem falar:', texto);
+            updateStatus('playing');
+            player.translate(texto);
+        }
+        
+        // Expor função globalmente para API HTTP
+        window.falarTexto = falarTexto;
+        
+        // Inicializar o player VLibras
+        console.log('🤟 Inicializando VLibras Player...');
+        
+        try {
+            player = new VLibras.Player({
+                targetPath: 'build/target'
+            });
+            
+            console.log('✅ Player criado com sucesso');
+            
+            // Eventos do player
+            player.on('load', function() {
+                isLoaded = true;
+                console.log('✅ Player carregado com sucesso!');
+                updateStatus('ready');
+                hideLoadingOverlay();
+                
+                // Conectar ao WebSocket após o player estar carregado
+                setTimeout(connectWebSocket, 1000);
+                
+                // Falar mensagem de boas-vindas
+                setTimeout(() => {
+                    falarTexto('Olá! VLibras está pronto para traduzir.');
+                }, 2000);
+            });
+            
+            player.on('translate:start', function() {
+                console.log('🔄 Iniciando tradução...');
+                updateStatus('playing');
+            });
+            
+            player.on('animation:play', function() {
+                console.log('▶️ Reproduzindo animação');
+                updateStatus('playing');
+            });
+            
+            player.on('animation:pause', function() {
+                console.log('⏸️ Animação pausada');
+                updateStatus('ready');
+            });
+            
+            player.on('animation:end', function() {
+                console.log('✅ Animação finalizada');
+                updateStatus('ready');
+            });
+            
+            player.on('animation:progress', function(progress) {
+                // LED continua pulsando durante progresso
+                updateStatus('playing');
+            });
+            
+            player.on('response:glosa', function(counter, length) {
+                console.log(`📝 Glosa: ${counter}/${length}`);
+            });
+            
+            player.on('error', function(error) {
+                console.error('❌ Erro:', error);
+                updateStatus('error');
+            });
+            
+            // Carregar o player
+            updateStatus('loading');
+            player.load(document.getElementById('wrapper'));
+            
+        } catch (error) {
+            console.error('❌ Erro ao criar player:', error);
+            updateStatus('error');
+        }
+        
+        // API HTTP simples para receber comandos
+        window.addEventListener('message', function(event) {
+            if (event.data && event.data.action === 'falar') {
+                falarTexto(event.data.texto);
+            }
+        });
+    </script>
+</body>
+</html>
